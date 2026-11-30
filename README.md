@@ -42,18 +42,12 @@ para o Kaggle, as figuras, as tabelas comparativas e (à parte) o relatório.
    ```
    Depois copie as pontuações pública e privada da página *My Submissions* para `kaggle_scores.csv` e rode
    `./run_all.sh` de novo (ou só o `03_comparacao.py`) para a tabela e o gráfico incluírem o Kaggle.
-5. **Relatório** (fora do `run_all.sh`; precisa do LibreOffice, comando `soffice`):
-   ```bash
-   .venv/bin/python 04_relatorio.py ML_Kaggle_Picasso_Reginato
-   ```
-   Monta `relatorio/relatorio.md` em `.docx` e `.pdf`, com a tabela comparativa mais recente.
 
 ## Notebook da EDA
 
 `01_eda.ipynb` tem a mesma análise de `01_eda.py`, em células, para apresentar no vídeo. Para abrir:
 `pip install notebook` e `jupyter notebook` na pasta do projeto (precisa ser dela para achar `src/`),
-depois *Run All*. O `01_eda.py` é a fonte: para regenerar o notebook, `pip install jupytext` e
-`jupytext --to ipynb 01_eda.py`.
+depois *Run All*.
 
 ## Atributo de família (opcional)
 
@@ -70,8 +64,7 @@ por padrão. O `02c_ablacao_familia.py` mede o ganho. Para adotá-lo em todo o p
 02c_ablacao_familia.py          ablação do atributo de família
 02d_importancia_permutacao.py   importância por permutação
 03_comparacao.py                tabela e figuras comparativas
-04_relatorio.py                 relatório em docx/pdf
 src/                            preparação (preparacao.py), modelos (modelos.py) e avaliação (avaliacao.py)
-data/  graficos/  resultados/  submissoes/  relatorio/
+data/  graficos/  resultados/  submissoes/
 kaggle_scores.csv               pontuações do Kaggle (preenchidas à mão)
 ```

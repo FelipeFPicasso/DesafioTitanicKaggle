@@ -1,8 +1,3 @@
-"""Junta os resultados de todas as técnicas, cruza com as notas do Kaggle e gera tabela e figuras.
-
-Lê resultados/resultados.csv (02) e, se existir, resultados/resultados_extras.csv (02b),
-mais as pontuações preenchidas à mão em kaggle_scores.csv.
-"""
 import textwrap
 
 import matplotlib
@@ -10,50 +5,70 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from sklearn.metrics import precision_recall_fscore_support
 
 from src.preparacao import BASE, GRAFICOS, RESULTADOS
 
 res = pd.read_csv(RESULTADOS / "resultados.csv")
 arq_extras = RESULTADOS / "resultados_extras.csv"
-if arq_extras.exists():  # tentativas extras: k-NN, MLP com limiar, stacking
+if arq_extras.exists():
     res = pd.concat([res, pd.read_csv(arq_extras)], ignore_index=True)
 
-# Pontuações do Kaggle (preenchidas à mão depois de submeter)
 arq_kaggle = BASE / "kaggle_scores.csv"
 if arq_kaggle.exists():
     kag = pd.read_csv(arq_kaggle, dtype={"kaggle_publico": float, "kaggle_privado": float})
-    res = res.merge(kag[["submissao", "kaggle_publico", "kaggle_privado"]], on="submissao",
-                    how="left")
+    res = res.merge(kag[["submissao", "kaggle_publico", "kaggle_privado", "data_submissao"]],
+                    on="submissao", how="left")
 else:
     res["kaggle_publico"] = np.nan
     res["kaggle_privado"] = np.nan
+    res["data_submissao"] = np.nan
 
 res["gap_treino_validacao"] = res.acc_treino - res.acc_validacao
 res["gap_validacao_kaggle"] = res.acc_validacao - res.kaggle_publico
 
 
 def fmt(v, casas=4):
-    """Número com vírgula decimal; '—' quando não há valor."""
     return "—" if pd.isna(v) else f"{v:.{casas}f}".replace(".", ",")
 
 
-# ---------------------------------------------------------------- tabela comparativa
-linhas = ["| Técnica | Treino | CV (média ± dp) | Validação | IC 95% val. | AUC val. | "
-          "Kaggle público | Ajuste (s) |",
-          "|:-----------------|-------:|-------------:|-------:|-----------:|------:|"
-          "-------:|------:|"]
+def fmt_data(v):
+    return "—" if pd.isna(v) else "/".join(reversed(str(v).split("-")))
+
+
+linhas = ["| Técnica | Treino | CV (média ± dp) | Validação [IC 95%] | Kaggle público | "
+          "Tempo de treino (s) | Data da submissão |",
+          "|:---------------|--------:|----------------:|----------------------:|--------:|-------:|------------:|"]
 for _, r in res.iterrows():
     linhas.append(
         f"| {r.tecnica} | {fmt(r.acc_treino, 3)} | {fmt(r.acc_cv_media, 3)} ± {fmt(r.acc_cv_dp, 3)} | "
-        f"{fmt(r.acc_validacao, 3)} | {fmt(r.ic95_inf, 3)}–{fmt(r.ic95_sup, 3)} | "
-        f"{fmt(r.auc_validacao, 3)} | {fmt(r.kaggle_publico, 4)} | "
-        f"{fmt(r.tempo_ajuste_final_s, 2)} |")
+        f"{fmt(r.acc_validacao, 3)} [{fmt(r.ic95_inf, 3)}; {fmt(r.ic95_sup, 3)}] | "
+        f"{fmt(r.kaggle_publico, 4)} | {fmt(r.tempo_ajuste_final_s, 2)} | "
+        f"{fmt_data(r.data_submissao)} |")
 tabela = "\n".join(linhas)
 (RESULTADOS / "tabela_comparativa.md").write_text(tabela + "\n", encoding="utf-8")
 res.to_csv(RESULTADOS / "comparacao_completa.csv", index=False)
 print(tabela)
 
-# ---------------------------------------------------------------- Fig. 20: barras por técnica
+pred = pd.read_csv(RESULTADOS / "predicoes_validacao.csv")
+arq_pred_extras = RESULTADOS / "predicoes_validacao_extras.csv"
+if arq_pred_extras.exists():
+    extras_pred = pd.read_csv(arq_pred_extras)
+    novas = [c for c in extras_pred.columns if c not in pred.columns]
+    pred = pred.merge(extras_pred[["PassengerId"] + novas], on="PassengerId")
+linhas = ["| Técnica | Precisão `False` | Revocação `False` | F1 `False` | Precisão `True` | "
+          "Revocação `True` | F1 `True` |",
+          "|:----------------------|-------:|-------:|-------:|-------:|-------:|-------:|"]
+for tecnica in res.tecnica:
+    if tecnica.startswith("Baseline") or tecnica not in pred:
+        continue
+    p, r, f, _ = precision_recall_fscore_support(pred.real, pred[tecnica].astype(int),
+                                                 labels=[0, 1], zero_division=0)
+    linhas.append(f"| {tecnica} | " + " | ".join(
+        fmt(v, 3) for v in (p[0], r[0], f[0], p[1], r[1], f[1])) + " |")
+(RESULTADOS / "tabela_por_classe.md").write_text("\n".join(linhas) + "\n", encoding="utf-8")
+print("\n" + "\n".join(linhas))
+
 series = [("acc_treino", "Treino", "#9ecae1"), ("acc_cv_media", "CV (5 dobras)", "#4292c6"),
           ("acc_validacao", "Validação", "#08519c"), ("kaggle_publico", "Kaggle público", "#e6550d")]
 tem_kaggle = res.kaggle_publico.notna().any()
@@ -69,20 +84,18 @@ for i, (col, rot, cor) in enumerate(series):
         if not np.isnan(v):
             ax.text(b.get_x() + b.get_width() / 2, t + 0.004, f"{v:.3f}", ha="center",
                     va="bottom", fontsize=7, rotation=90)
-# Barras de erro (IC 95%) sobre a barra de validação
 ax.errorbar(x + (2 - (len(series) - 1) / 2) * w, res.acc_validacao,
             yerr=[res.acc_validacao - res.ic95_inf, res.ic95_sup - res.acc_validacao],
             fmt="none", ecolor="k", capsize=3, lw=1)
-ax.set_xticks(x); ax.set_xticklabels([textwrap.fill(t, 16) for t in res.tecnica], fontsize=8.5)  # nomes longos em várias linhas
+ax.set_xticks(x); ax.set_xticklabels([textwrap.fill(t, 16) for t in res.tecnica], fontsize=8.5)
 ax.set_ylabel("Acurácia (maior é melhor)"); ax.set_ylim(0.45, 0.95)
-ax.axhline(res.acc_validacao.iloc[0], c="gray", ls=":", lw=1)  # baseline
+ax.axhline(res.acc_validacao.iloc[0], c="gray", ls=":", lw=1)
 ax.set_title("Acurácia por técnica: treino, validação cruzada, validação"
              + (" e Kaggle (público)" if tem_kaggle else "")
              + "\n(barras de erro: IC 95% bootstrap da validação; pontilhado: baseline)")
 ax.legend(loc="upper right", ncol=len(series), fontsize=9)
 fig.tight_layout(); fig.savefig(GRAFICOS / "20_comparacao.png", dpi=150); plt.close(fig)
 
-# ---------------------------------------------------------------- Fig. 21: desempenho x custo
 fig, ax = plt.subplots(figsize=(7, 4.5))
 m = res[~res.tecnica.str.startswith("Baseline")]
 ax.scatter(m.tempo_ajuste_final_s, m.acc_validacao, s=60, color="#08519c")
