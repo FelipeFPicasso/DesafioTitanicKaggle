@@ -27,15 +27,19 @@ np.random.seed(SEED)
 
 treino, teste, X, y, grupos, X_teste = preparar_dados()
 
+# Divisão Treino/Validação - 80/20 Agrupada
 idx_tr, idx_val = next(validacao_agrupada().split(X, y, grupos))
 X_tr, y_tr, g_tr = X.iloc[idx_tr], y.iloc[idx_tr], grupos[idx_tr]
 X_val, y_val = X.iloc[idx_val], y.iloc[idx_val]
+# Confere que Nenhum Grupo Ficou dos Dois Lados
 assert not set(g_tr) & set(grupos[idx_val]), "grupo dividido entre treino e validação"
 print(f"Treino: {len(idx_tr)} | Validação: {len(idx_val)} | Teste Kaggle: {len(X_teste)}")
 print(f"Taxa de positivos -> treino {y_tr.mean():.3f}, validação {y_val.mean():.3f}")
 
+# Validação Cruzada - 5 Dobras Só no Treino
 cv_interna = validacao_agrupada()
 
+# Técnicas e Espaços de Busca
 TECNICAS = [
     (BASELINE, pipe(novo_classificador(BASELINE)), {}, "grade"),
     (LR, pipe(novo_classificador(LR)),
@@ -67,6 +71,7 @@ def avaliar(nome, modelo_tr, tempo_busca, cv_media, cv_dp, params):
     prob = None
     if hasattr(modelo_tr, "predict_proba") and not nome.startswith("Baseline"):
         prob_val[nome] = prob = modelo_tr.predict_proba(X_val)[:, 1]
+    # Submissão - Reajuste com Todos os Dados Rotulados
     final = clone(modelo_tr)
     t0 = time.perf_counter(); final.fit(X, y); t_fit = time.perf_counter() - t0
     t0 = time.perf_counter(); pt = final.predict(X_teste); t_pred = time.perf_counter() - t0
@@ -83,6 +88,7 @@ def avaliar(nome, modelo_tr, tempo_busca, cv_media, cv_dp, params):
 
 for nome, est, grade, tipo in TECNICAS:
     print(f"\n=== {nome}")
+    # Busca de Hiperparâmetros - Só com a CV do Treino
     if tipo == "aleatoria":
         busca = RandomizedSearchCV(est, grade, n_iter=60, cv=cv_interna, scoring="accuracy",
                                    n_jobs=-1, random_state=SEED, return_train_score=True)
@@ -96,6 +102,7 @@ for nome, est, grade, tipo in TECNICAS:
     cv_m, cv_s = busca.cv_results_["mean_test_score"][i], busca.cv_results_["std_test_score"][i]
     print(f"  melhores hiperparâmetros: {busca.best_params_}  ({t_busca:.1f}s de busca)")
     modelo = busca.best_estimator_
+    # SVM - Probabilidades para AUC e Votação
     if nome.startswith("SVM"):
         modelo = clone(modelo).set_params(clf__probability=True).fit(X_tr, y_tr)
     melhores[nome] = modelo
@@ -104,6 +111,7 @@ for nome, est, grade, tipo in TECNICAS:
 
 nome = ENSEMBLE
 print(f"\n=== {nome}")
+# Votação Suave - Média das Probabilidades
 membros = [(slug(n), clone(m)) for n, m in melhores.items() if not n.startswith("Baseline")]
 ens = VotingClassifier(membros, voting="soft", n_jobs=-1)
 t0 = time.perf_counter()

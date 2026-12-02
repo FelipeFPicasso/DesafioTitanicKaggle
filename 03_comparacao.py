@@ -36,6 +36,7 @@ def fmt_data(v):
     return "—" if pd.isna(v) else "/".join(reversed(str(v).split("-")))
 
 
+# Tabela Comparativa
 linhas = ["| Técnica | Treino | CV (média ± dp) | Validação [IC 95%] | Kaggle público | "
           "Tempo de treino (s) | Data da submissão |",
           "|:---------------|--------:|----------------:|----------------------:|--------:|-------:|------------:|"]
@@ -50,6 +51,7 @@ tabela = "\n".join(linhas)
 res.to_csv(RESULTADOS / "comparacao_completa.csv", index=False)
 print(tabela)
 
+# Métricas por Classe
 pred = pd.read_csv(RESULTADOS / "predicoes_validacao.csv")
 arq_pred_extras = RESULTADOS / "predicoes_validacao_extras.csv"
 if arq_pred_extras.exists():
@@ -69,6 +71,7 @@ for tecnica in res.tecnica:
 (RESULTADOS / "tabela_por_classe.md").write_text("\n".join(linhas) + "\n", encoding="utf-8")
 print("\n" + "\n".join(linhas))
 
+# Gráfico Comparativo
 series = [("acc_treino", "Treino", "#9ecae1"), ("acc_cv_media", "CV (5 dobras)", "#4292c6"),
           ("acc_validacao", "Validação", "#08519c"), ("kaggle_publico", "Kaggle público", "#e6550d")]
 tem_kaggle = res.kaggle_publico.notna().any()

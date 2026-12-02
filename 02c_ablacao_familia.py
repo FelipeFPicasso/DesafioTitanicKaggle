@@ -29,6 +29,7 @@ idx_tr, idx_val = next(validacao_agrupada().split(X0, y0, g0))
 cv_interna = validacao_agrupada()
 
 linhas, difs_dobras = [], {}
+# Ablação - Com e Sem TamFamilia, Mesmas Dobras
 for nome in tecnicas:
     print(f"=== {nome}")
     cv, val = {}, {}

@@ -36,6 +36,7 @@ log("\nDescrição numérica:\n" + treino.describe().T.round(2).to_string())
 log(f"\nLinhas duplicadas (sem PassengerId): {treino.drop(columns='PassengerId').duplicated().sum()}")
 
 
+# Alvo - Balanceamento
 taxa = treino[ALVO].mean()
 log(f"\nAlvo Transported: {treino[ALVO].sum()} True / {(~treino[ALVO]).sum()} False "
     f"-> {taxa:.4f} de positivos (classes balanceadas)")
@@ -115,6 +116,7 @@ for ax, g in zip(axes.ravel(), GASTOS + ["GastoTotal"]):
 fig.suptitle("Gastos a bordo (escala log1p) por classe")
 salvar(fig, "05_gastos.png")
 
+# Gastos e CryoSleep - Regras Determinísticas
 sem_gasto = d.GastoTotal == 0
 log(f"Taxa de Transported com gasto total = 0: {d.loc[sem_gasto, ALVO].mean():.3f}; "
     f"com gasto > 0: {d.loc[d.GastoTotal > 0, ALVO].mean():.3f}")
@@ -125,6 +127,7 @@ log(f"Soma dos gastos de menores de 13 anos: {d.loc[d.Age < 13, GASTOS].sum().su
 log(f"CryoSleep ausente e gasto > 0: {(d.CryoSleep.isna() & (d.GastoTotal > 0)).sum()} linhas")
 
 
+# Estrutura de Grupos
 for c in ["HomePlanet", "Side", "Destination", "Deck"]:
     n = d.dropna(subset=[c]).groupby("Grupo")[c].nunique()
     log(f"Grupos com mais de um valor de {c}: {(n > 1).mean():.1%}")

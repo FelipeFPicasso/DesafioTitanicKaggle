@@ -46,15 +46,18 @@ def contagem_sobrenomes(treino, teste):
 def engenharia_atributos(df, contagem_sobrenome=None):
     d = df.copy()
 
+    # Grupo de Viagem - A Partir do PassengerId
     d["Grupo"] = d["PassengerId"].str.split("_").str[0].astype(int)
     d["TamGrupo"] = d.groupby("Grupo")["PassengerId"].transform("count")
     d["Sozinho"] = (d["TamGrupo"] == 1).astype(float)
 
+    # Cabine - Deck, Número e Lado
     cab = d["Cabin"].str.split("/", expand=True)
     d["Deck"] = cab[0]
     d["CabineNum"] = pd.to_numeric(cab[1], errors="coerce")
     d["Side"] = cab[2]
 
+    # Imputação pelo Grupo - HomePlanet e Side
     for col in ["HomePlanet", "Side"]:
         valor_grupo = d.groupby("Grupo")[col].transform(
             lambda s: s.dropna().iloc[0] if s.notna().any() else np.nan)
@@ -63,20 +66,25 @@ def engenharia_atributos(df, contagem_sobrenome=None):
     d["CryoSleep"] = _para_float(d["CryoSleep"])
     d["VIP"] = _para_float(d["VIP"])
 
+    # Regra - CryoSleep ou Menor de 13 Anos Não Gasta
     sem_gasto_certo = (d["CryoSleep"] == 1) | (d["Age"] < 13)
     for g in GASTOS:
         d.loc[sem_gasto_certo & d[g].isna(), g] = 0.0
 
+    # Regra - Quem Gastou Não Estava em CryoSleep
     gastou = d[GASTOS].fillna(0).sum(axis=1) > 0
     d.loc[d["CryoSleep"].isna() & gastou, "CryoSleep"] = 0.0
 
+    # Log1p nos Gastos - Reduz Assimetria
     for g in GASTOS:
         d[f"{g}_log"] = np.log1p(d[g])
     d["GastoTotal_log"] = np.log1p(d[GASTOS].sum(axis=1, min_count=1))
     d["SemGasto"] = (d[GASTOS].fillna(0).sum(axis=1) == 0).astype(float)
 
+    # Faixas da Cabine - 300 Números
     d["CabineRegiao"] = (d["CabineNum"] // 300).astype("Int64").astype(str).replace("<NA>", np.nan)
 
+    # Família - Desligado por Padrão
     if contagem_sobrenome is not None:
         sobrenome = d["Name"].str.split().str[-1]
         d["TamFamilia"] = sobrenome.map(contagem_sobrenome)
@@ -93,13 +101,17 @@ class Selecionar:
         return [c for c in self.colunas if c in X.columns]
 
 
+# Pipeline - Evitando Vazamento
 def preprocessador(escalar=True):
+    # Mediana
     passos_num = [("imputa", SimpleImputer(strategy="median"))]
     if escalar:
         passos_num.append(("escala", StandardScaler()))
     return ColumnTransformer([
         ("num", Pipeline(passos_num), Selecionar(NUMERICAS + FAMILIA)),
+        # Moda
         ("bin", SimpleImputer(strategy="most_frequent"), BINARIAS),
+        # Moda e One-Hot
         ("cat", Pipeline([
             ("imputa", SimpleImputer(strategy="most_frequent")),
             ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
@@ -127,5 +139,6 @@ def preparar_dados(usar_familia=None):
     return treino, teste, X, y, grupos, X_teste
 
 
+# Validação Agrupada - Mesmo Grupo Não Fica dos Dois Lados
 def validacao_agrupada(n_splits=5, seed=SEED):
     return StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)

@@ -41,6 +41,7 @@ def novo_classificador(tecnica):
     raise ValueError(f"técnica desconhecida: {tecnica}")
 
 
+# Pipeline - Preparação + Modelo
 def pipe(modelo):
     return Pipeline([("prep", preprocessador()), ("clf", modelo)])
 
@@ -55,6 +56,7 @@ def hiperparametros_salvos():
     return saidas
 
 
+# Reconstrói o Modelo com os Hiperparâmetros Salvos
 def reconstruir(tecnica, params):
     est = pipe(novo_classificador(tecnica))
     p = dict(params)

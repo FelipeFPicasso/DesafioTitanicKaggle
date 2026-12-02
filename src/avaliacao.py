@@ -20,6 +20,7 @@ def linha_resultado(nome, arquivo, ids_teste, y_tr, pred_tr, y_val, pred_val, pr
     acc_tr = accuracy_score(y_tr, pred_tr)
     acc_val = accuracy_score(y_val, pred_val)
     auc_val = roc_auc_score(y_val, prob_val) if prob_val is not None else np.nan
+    # IC 95% - Bootstrap com 2000 Reamostragens
     rng = np.random.default_rng(SEED)
     acertos = (np.asarray(pred_val) == np.asarray(y_val)).astype(float)
     boot = [acertos[rng.integers(0, len(acertos), len(acertos))].mean() for _ in range(2000)]
@@ -33,6 +34,7 @@ def linha_resultado(nome, arquivo, ids_teste, y_tr, pred_tr, y_val, pred_val, pr
                 submissao=arquivo.name, params=json.dumps(params, default=str))
 
 
+# McNemar Exato - Compara Dois Modelos nas Mesmas Previsões
 def mcnemar_exato(acerta_a, acerta_b):
     n01 = int(np.sum(acerta_a & ~acerta_b))
     n10 = int(np.sum(~acerta_a & acerta_b))

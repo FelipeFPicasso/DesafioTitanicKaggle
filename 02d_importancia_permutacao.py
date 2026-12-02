@@ -21,6 +21,7 @@ _, _, X, y, grupos, _ = preparar_dados()
 idx_tr, idx_val = next(validacao_agrupada().split(X, y, grupos))
 X_tr, y_tr, X_val, y_val = X.iloc[idx_tr], y.iloc[idx_tr], X.iloc[idx_val], y.iloc[idx_val]
 
+# Grupos de Atributos Embaralhados Juntos
 GRUPOS_ATRIBUTOS = {
     "Gastos a bordo": [f"{g}_log" for g in GASTOS] + ["GastoTotal_log", "SemGasto"],
     "CryoSleep": ["CryoSleep"],
@@ -40,6 +41,7 @@ for n in [n for n in BASES + [KNN] if n in salvos]:
     modelos[n] = reconstruir(n, salvos[n]).fit(X_tr, y_tr)
 
 
+# Importância por Permutação - Queda na Validação
 def queda_por_permutacao(modelo, colunas, rng):
     base = accuracy_score(y_val, modelo.predict(X_val))
     quedas = []

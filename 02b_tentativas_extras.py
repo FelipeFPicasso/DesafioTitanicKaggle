@@ -48,6 +48,7 @@ def registrar(nome, arquivo, pred_tr, pv, prob, cv_m, cv_s, t_busca, t_fit, t_pr
           f"{linha['ic95_sup']:.3f}]  -> {arquivo}")
 
 
+# Probabilidades Fora da Dobra - Evitando Vazamento
 def proba_oof(modelo, Xa, ya, ga):
     return cross_val_predict(modelo, Xa, ya, groups=ga, cv=cv_interna, n_jobs=-1,
                              method="predict_proba")[:, 1]
@@ -62,6 +63,7 @@ for n in BASES:
     base_tr[n] = m.fit(X_tr, y_tr)
     p_val[n] = m.predict_proba(X_val)[:, 1]
     pred_val[n] = m.predict(X_val)
+    # Confere se Reproduz o 02_modelos.py
     dif = abs(accuracy_score(y_val, pred_val[n]) - res_orig.loc[n, "acc_validacao"])
     if dif > 1e-9:
         print(f"  AVISO: {n} não reproduziu o 02 (diferença {dif:.4f}). "
@@ -72,6 +74,7 @@ print("Gerando probabilidades fora da dobra (OOF) no treino...")
 oof = {n: proba_oof(base_tr[n], X_tr, y_tr, g_tr) for n in BASES}
 
 print(f"\n=== {KNN}")
+# k-NN - Busca em Grade
 grade_knn = {"clf__n_neighbors": [5, 9, 15, 25, 35, 51, 75, 101],
              "clf__weights": ["uniform", "distance"],
              "clf__p": [1, 2]}
@@ -90,6 +93,7 @@ registrar(KNN, "06_knn.csv", knn.predict(X_tr), knn.predict(X_val), prob_val[KNN
           t_busca, t_fit, t_pred, pt, busca.best_params_)
 
 print(f"\n=== {MLP_LIMIAR}")
+# MLP com Limiar - Varredura de 0,30 a 0,70
 LIMIARES = np.round(np.arange(0.30, 0.701, 0.01), 2)
 
 
@@ -99,6 +103,7 @@ def acc_por_limiar(p, yy):
 
 def escolher_limiar(p, yy):
     a = acc_por_limiar(p, yy)
+    # Curva Suavizada
     suave = np.convolve(np.pad(a, 2, mode="edge"), np.ones(5) / 5, mode="valid")
     return float(LIMIARES[np.argmax(suave)])
 
@@ -109,6 +114,7 @@ limiar = escolher_limiar(p_oof_mlp, ytr)
 t_busca_lim = time.perf_counter() - t0
 print(f"  limiar escolhido por CV: {limiar:.2f} (padrão: 0,50)")
 
+# CV do Limiar - Escolhido sem a Dobra Avaliada
 acc_lim, acc_05 = [], []
 for _, te in dobras:
     resto = np.setdiff1d(np.arange(len(ytr)), te)
@@ -164,6 +170,7 @@ axes[1].set_title("MLP: quantos 'True' o limiar produz"); axes[1].legend(fontsiz
 fig.tight_layout(); fig.savefig(GRAFICOS / "17_limiar_mlp.png", dpi=150); plt.close(fig)
 
 print(f"\n=== {STACKING}")
+# Stacking - Meta-Modelo nas Probabilidades OOF
 Z_tr = np.column_stack([oof[n] for n in BASES])
 Z_val = np.column_stack([p_val[n] for n in BASES])
 meta = LogisticRegression(max_iter=1000, random_state=SEED)
